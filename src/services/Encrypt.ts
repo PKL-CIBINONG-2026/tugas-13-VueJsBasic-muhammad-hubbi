@@ -1,3 +1,5 @@
+import type { EncryptedPayload } from "../types/payload";
+
 function bytesToBase64(bytes:Uint8Array) {
   let binary = '';
   for (let i = 0; i < bytes.byteLength; i++) {
@@ -14,19 +16,27 @@ function base64ToBytes(base64:string) {
   }
   return bytes;
 }
-// 1. Enkripsi: Memisahkan ciphertext dan tag (16 byte terakhir)
+
+export function isEncryptedPayload(value: unknown): value is EncryptedPayload {
+  if (!value || typeof value !== 'object') return false
+  const payload = value as Record<string, unknown>
+  return typeof payload.nonce === 'string'
+    && typeof payload.tag === 'string'
+    && typeof payload.ciphertext === 'string'
+}
+
 export async function encrypt(plaintext:string, cryptoKey:CryptoKey) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encodedText = new TextEncoder().encode(plaintext);
 
   const encryptedBuffer = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, tagLength: 128 }, // tagLength default = 128 bit (16 byte)
+    { name: 'AES-GCM', iv, tagLength: 128 },
     cryptoKey,
     encodedText
   );
 
   const fullBytes = new Uint8Array(encryptedBuffer);
-  
+
   const ciphertextBytes = fullBytes.slice(0, -16);
   const tagBytes = fullBytes.slice(-16);
 
@@ -37,13 +47,11 @@ export async function encrypt(plaintext:string, cryptoKey:CryptoKey) {
   };
 }
 
-// 2. Dekripsi: Menggabungkan kembali ciphertext + tag sebelum masuk ke subtle.decrypt
 export async function decrypt({ ciphertext, nonce, tag }:{ciphertext: string, nonce: string, tag:string}, cryptoKey:CryptoKey) {
   const nonceBytes = base64ToBytes(nonce);
   const ciphertextBytes = base64ToBytes(ciphertext);
   const tagBytes = base64ToBytes(tag);
 
-  // Gabungkan ciphertext dan tag menjadi satu Uint8Array
   const combinedBytes = new Uint8Array(ciphertextBytes.length + tagBytes.length);
   combinedBytes.set(ciphertextBytes, 0);
   combinedBytes.set(tagBytes, ciphertextBytes.length);
@@ -70,7 +78,6 @@ export async function getCryptoKey(): Promise<CryptoKey> {
     rawKey[i] = binaryString.charCodeAt(i);
   }
 
-  // Validasi panjang key (wajib 32 byte untuk AES-256)
   if (rawKey.byteLength !== 32) {
     throw new Error(`Panjang key tidak valid: ${rawKey.byteLength} bytes (wajib 32 bytes).`);
   }
@@ -80,8 +87,7 @@ export async function getCryptoKey(): Promise<CryptoKey> {
     "raw",
     rawKey,
     { name: "AES-GCM" },
-    false, // false = key tidak bisa di-export ulang dari memory browser
+    false,
     ["encrypt", "decrypt"]
   );
 }
-

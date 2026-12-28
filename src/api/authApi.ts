@@ -1,20 +1,7 @@
 import { baseUrl } from '../config/api'
-import { decrypt, encrypt, getCryptoKey } from '../services/Encrypt'
+import { decrypt, encrypt, getCryptoKey, isEncryptedPayload } from '../services/Encrypt'
 import type { LoginCredentials, LoginResponse } from '../types/auth'
 
-interface EncryptedPayload {
-  nonce: string
-  tag: string
-  ciphertext: string
-}
-
-function isEncryptedPayload(value: unknown): value is EncryptedPayload {
-  if (!value || typeof value !== 'object') return false
-  const payload = value as Record<string, unknown>
-  return typeof payload.nonce === 'string'
-    && typeof payload.tag === 'string'
-    && typeof payload.ciphertext === 'string'
-}
 
 export async function loginRequest(credentials: LoginCredentials): Promise<LoginResponse> {
   if (!baseUrl) throw new Error('VITE_BACKEND_URL belum dikonfigurasi.')
@@ -54,4 +41,23 @@ export async function loginRequest(credentials: LoginCredentials): Promise<Login
   }
 
   return login
+}
+export async function checkAuth(token: string) {
+  const response = await fetch(`${baseUrl}/user`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`
+    }
+  })
+
+  if (response.status === 401) {
+    return false
+  }
+
+  if (!response.ok) {
+    throw new Error('Gagal memvalidasi autentikasi')
+  }
+
+  return true
 }

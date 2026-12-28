@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { loginRequest } from '../api/authApi'
 import type { LoginCredentials } from '../types/auth'
+import { loginRequest } from '../api/AuthApi'
+import { encrypt, getCryptoKey } from '../services/Encrypt'
+import { setCookie } from '../services/Cookie'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(null)
@@ -15,6 +17,14 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       const response = await loginRequest(credentials)
+      const cryptoKey = await getCryptoKey();
+      const encryptedToken = await encrypt(response.data.token, cryptoKey);
+      setCookie("token", btoa(JSON.stringify(encryptedToken)), {
+        days: 1,
+        sameSite: 'Lax',
+        secure: true,
+      });
+
       token.value = response.data.token
       user.value = { name: response.data.name, email: response.data.email }
       return response

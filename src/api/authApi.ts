@@ -1,5 +1,5 @@
 import { baseUrl } from '../config/api'
-import { decrypt, encrypt, getCryptoKey } from '../service/Encrypt'
+import { decrypt, encrypt, getCryptoKey } from '../services/Encrypt'
 import type { LoginCredentials, LoginResponse } from '../types/auth'
 
 interface EncryptedPayload {

@@ -27,7 +27,6 @@ export async function encrypt(plaintext:string, cryptoKey:CryptoKey) {
 
   const fullBytes = new Uint8Array(encryptedBuffer);
   
-  // Pisahkan ciphertext dan 16 byte terakhir sebagai tag
   const ciphertextBytes = fullBytes.slice(0, -16);
   const tagBytes = fullBytes.slice(-16);
 

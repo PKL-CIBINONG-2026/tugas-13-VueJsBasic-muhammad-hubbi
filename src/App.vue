@@ -1,43 +1,21 @@
 <script lang="ts" setup>
 import { ref } from 'vue';
-import type { loginRequest } from './types/loginRequest';
-import { decrypt, encrypt, getCryptoKey } from './service/Encrypt';
-import { baseUrl } from './config/api';
+import type { LoginCredentials } from './types/auth';
+import { useAuthStore } from './stores/auth';
 
+const auth = useAuthStore();
 
-const credential = ref<loginRequest>({
+const credential = ref<LoginCredentials>({
   email: "",
   password: ""
 });
 
-const login = async (data: loginRequest) => {
-  const cryptoKey = await getCryptoKey();
-  const encryptedData = await encrypt(JSON.stringify(data), cryptoKey);
-  const response = await fetch(`${baseUrl}/login`, {
-    method: 'POST',
-    body: JSON.stringify(encryptedData),
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    }
-  });
-
-  const responseBody = await response.json();
-  let result = responseBody;
-  if (
-    responseBody &&
-    typeof responseBody.nonce === 'string' &&
-    typeof responseBody.tag === 'string' &&
-    typeof responseBody.ciphertext === 'string'
-  ) {
-    result = JSON.parse(await decrypt(responseBody, cryptoKey));
+const login = async () => {
+  try {
+    await auth.login(credential.value);
+    credential.value.password = '';
+  } catch {
   }
-
-  if (!response.ok) {
-    throw new Error(result.message ?? `HTTP error! Status: ${response.status}`);
-  }
-
-  console.log(result.data.token);
 }
 
 </script>
@@ -48,7 +26,7 @@ const login = async (data: loginRequest) => {
 
       <h1 class="text-3xl font-semibold tracking-tight">Sign in</h1>
 
-      <form class="mt-8 space-y-5" @submit.prevent="login(credential)">
+      <form class="mt-8 space-y-5" @submit.prevent="login">
         <div>
           <label for="email" class="mb-2 block text-sm font-medium">Email</label>
           <input id="email" type="email" autocomplete="email" placeholder="you@example.com" v-model="credential.email"
@@ -65,9 +43,12 @@ const login = async (data: loginRequest) => {
             class="w-full rounded-lg border border-zinc-200 px-3.5 py-3 text-sm outline-none transition placeholder:text-zinc-400 focus:border-zinc-500" />
         </div>
 
-        <button type="submit"
+        <p v-if="auth.error" role="alert" class="text-sm text-red-600">{{ auth.error }}</p>
+        <p v-if="auth.user" role="status" class="text-sm text-green-700">Signed in as {{ auth.user.email }}</p>
+
+        <button type="submit" :disabled="auth.loading"
           class="w-full rounded-lg bg-zinc-900 px-4 py-3 text-sm font-medium text-white transition hover:bg-zinc-700">
-          Sign in
+          {{ auth.loading ? 'Signing in…' : 'Sign in' }}
         </button>
       </form>
 

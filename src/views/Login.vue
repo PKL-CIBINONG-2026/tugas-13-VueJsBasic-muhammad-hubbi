@@ -1,9 +1,11 @@
 <script lang="ts" setup>
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 import type { LoginCredentials } from '../types/auth';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
+const router = useRouter();
 
 const credential = ref<LoginCredentials>({
   email: "",
@@ -14,6 +16,7 @@ const login = async () => {
   try {
     await auth.login(credential.value);
     credential.value.password = '';
+    await router.push('/category');
   } catch {
   }
 }

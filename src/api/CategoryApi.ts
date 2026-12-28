@@ -1,31 +1,70 @@
-import { baseUrl } from "../config/api";
-import { decrypt, getCryptoKey, isEncryptedPayload } from "../services/Encrypt";
-import type { Category, CategoryListResponse, PaginatedData } from "../types/category";
+import { encryptedRequest } from '../services/Fetch'
+import type {
+  CategoryListResponse,
+  CategoryPayload,
+  CategoryResponse,
+} from '../types/category'
 
-export async function getCategories(
+export function getCategories(
   token: string,
+  params: { page?: number; count?: number } = {},
 ): Promise<CategoryListResponse> {
-  const cryptoKey = await getCryptoKey();
-  const response = await fetch(`${baseUrl}/category`, {
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
+  return encryptedRequest<CategoryListResponse>('/category', {
+    token,
+    query: {
+      page: params.page,
+      count: params.count,
     },
-  });
+  })
+}
 
-  const body: unknown = await response.json().catch(() => null);
-  let result: unknown;
-  if(isEncryptedPayload(body)){
-    result= JSON.parse(await decrypt(body, cryptoKey)) as unknown;
-  }
+export function getCategory(token: string, id: number): Promise<CategoryResponse> {
+  return encryptedRequest<CategoryResponse>(`/category/${id}`, {
+    token,
+  })
+}
 
-  if (!response.ok) {
-    const message =
-      result && typeof result === "object" && "message" in result
-        ? String(result.message)
-        : `Request gagal (${response.status}).`;
-    throw new Error(message);
-  }
+export function createCategory(
+  token: string,
+  payload: CategoryPayload,
+): Promise<CategoryResponse> {
+  return encryptedRequest<CategoryResponse>('/category', {
+    method: 'POST',
+    token,
+    body: payload,
+  })
+}
 
-  return result as CategoryListResponse;
+export function updateCategory(
+  token: string,
+  id: number,
+  payload: Partial<CategoryPayload>,
+): Promise<CategoryResponse> {
+  return encryptedRequest<CategoryResponse>(`/category/${id}`, {
+    method: 'PUT',
+    token,
+    body: payload,
+  })
+}
+
+export function patchCategory(
+  token: string,
+  id: number,
+  payload: Partial<CategoryPayload>,
+): Promise<CategoryResponse> {
+  return encryptedRequest<CategoryResponse>(`/category/${id}`, {
+    method: 'PATCH',
+    token,
+    body: payload,
+  })
+}
+
+export function deleteCategory(
+  token: string,
+  id: number,
+): Promise<{ message: string }> {
+  return encryptedRequest<{ message: string }>(`/category/${id}`, {
+    method: 'DELETE',
+    token,
+  })
 }

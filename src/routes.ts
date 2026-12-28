@@ -38,32 +38,27 @@ export const router = createRouter({
 
 router.beforeEach(async (to) => {
   if (to.meta.requiresAuth) {
+    const cookieValue = getCookie('token')
 
-    const cookieValue = getCookie('token');
-
-    if(!cookieValue){
-      console.log("dikembalikan karena cookie gak ada");
-      return '/';
+    if (!cookieValue) {
+      return '/'
     }
 
-    const {tag, ciphertext, nonce} = JSON.parse(atob(cookieValue));
-    const cryptoKey = await getCryptoKey();
-    const data = await decrypt({tag, ciphertext, nonce}, cryptoKey);
-    try{
+    try {
+      const { tag, ciphertext, nonce } = JSON.parse(atob(cookieValue))
+      const cryptoKey = await getCryptoKey()
+      const data = await decrypt({ tag, ciphertext, nonce }, cryptoKey)
+      const isTokenValid = await checkAuth(data)
 
-      const isTokenValid = await checkAuth(data);
-  
-      if(!isTokenValid){
-        console.log("dikembalikan karena cookie gak valid");
-        return '/';
+      if (!isTokenValid) {
+        return '/'
       }
-    }catch(error){
-      console.log(error);
-      return false;
+    } catch {
+      return '/'
     }
 
     return true
   }
-});
+})
 
 export default router

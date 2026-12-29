@@ -1,166 +1,116 @@
-import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { ref } from 'vue'
 import {
   createCategory as createCategoryApi,
   deleteCategory as deleteCategoryApi,
   getCategories,
   updateCategory as updateCategoryApi,
 } from '../api/CategoryApi'
-import { getCookieEncrypted } from '../services/Cookie'
-import { ApiError, type ValidationErrors } from '../services/Fetch'
-import type { Category, CategoryPayload, PaginatedData } from '../types/category'
+import type { Category, CategoryForm } from '../types/category'
 
 export const useCategoryStore = defineStore('category', () => {
-  const pageData = ref<PaginatedData<Category> | null>(null)
-  const rawAllCategories = ref<Category[]>([])
-  const idBySlug = ref<Record<string, number>>({})
+  const categories = ref<Category[]>([])
+  const allCategories = ref<Category[]>([])
+  const currentPage = ref(1)
+  const lastPage = ref(1)
+  const perPage = ref(5)
+  const total = ref(0)
   const loading = ref(false)
-  const submitting = ref(false)
+  const saving = ref(false)
   const error = ref<string | null>(null)
-  const formError = ref<string | null>(null)
-  const fieldErrors = ref<ValidationErrors>({})
 
-  const categories = computed(() =>
-    (pageData.value?.data ?? []).map((item) => ({
-      ...item,
-      id: item.id ?? idBySlug.value[item.slug],
-    })),
-  )
-
-  const allCategories = computed(() =>
-    rawAllCategories.value.map((item) => ({
-      ...item,
-      id: item.id ?? idBySlug.value[item.slug],
-    })),
-  )
-
-  function rememberCategoryIds(items: Category[]) {
-    for (const item of items) {
-      if (typeof item.id === 'number' && item.slug) {
-        idBySlug.value[item.slug] = item.id
-      }
-    }
-  }
-
-  function clearFormErrors() {
-    formError.value = null
-    fieldErrors.value = {}
-  }
-
-  function captureError(cause: unknown, fallback: string): string {
-    if (cause instanceof ApiError) {
-      fieldErrors.value = cause.errors
-      formError.value = cause.message
-      return cause.message
-    }
-    const message = cause instanceof Error ? cause.message : fallback
-    formError.value = message
-    return message
-  }
-
-  async function fetchCategories(page = 1, count = 5) {
+  async function fetchCategories(page = 1, count = perPage.value) {
     loading.value = true
     error.value = null
 
     try {
-      const token = await getCookieEncrypted('token')
-      const response = await getCategories(token, { page, count })
-      rememberCategoryIds(response.data.data)
-      pageData.value = response.data
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : 'Gagal mengambil data kategori.'
+      const response = await getCategories(page, count)
+      categories.value = response.data.data
+      currentPage.value = response.data.current_page
+      lastPage.value = response.data.last_page
+      perPage.value = response.data.per_page
+      total.value = response.data.total
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Gagal memuat kategori.'
     } finally {
       loading.value = false
     }
   }
 
-  async function fetchCategoryOptions() {
+  async function setPerPage(count: number) {
+    perPage.value = count
+    await fetchCategories(1, count)
+  }
+
+  async function fetchAllCategories() {
     try {
-      const token = await getCookieEncrypted('token')
-      const response = await getCategories(token, { page: 1, count: 100 })
-      rememberCategoryIds(response.data.data)
-      rawAllCategories.value = response.data.data
+      const response = await getCategories(1, 100)
+      allCategories.value = response.data.data
     } catch {
-      rawAllCategories.value = categories.value
+      allCategories.value = categories.value
     }
   }
 
-  async function createCategory(payload: CategoryPayload) {
-    submitting.value = true
-    clearFormErrors()
-
-    try {
-      const token = await getCookieEncrypted('token')
-      const response = await createCategoryApi(token, payload)
-      rememberCategoryIds([response.data])
-      await fetchCategories(pageData.value?.current_page ?? 1, pageData.value?.per_page ?? 5)
-      return response.data
-    } catch (cause) {
-      captureError(cause, 'Gagal menambahkan kategori.')
-      throw cause
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  async function updateCategory(id: number | undefined, payload: Partial<CategoryPayload>) {
-    submitting.value = true
-    clearFormErrors()
-
-    try {
-      if (typeof id !== 'number') {
-        throw new Error('ID kategori tidak tersedia dari API (GET /api/category tidak mengembalikan id).')
-      }
-      const token = await getCookieEncrypted('token')
-      const response = await updateCategoryApi(token, id, payload)
-      rememberCategoryIds([response.data])
-      await fetchCategories(pageData.value?.current_page ?? 1, pageData.value?.per_page ?? 5)
-      return response.data
-    } catch (cause) {
-      captureError(cause, 'Gagal memperbarui kategori.')
-      throw cause
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  async function deleteCategory(category: Category) {
-    submitting.value = true
+  async function createCategory(form: CategoryForm) {
+    saving.value = true
     error.value = null
 
     try {
-      const targetId = category.id ?? idBySlug.value[category.slug]
-      if (typeof targetId !== 'number') {
-        throw new Error('ID kategori tidak tersedia dari API (GET /api/category tidak mengembalikan id).')
-      }
-      const token = await getCookieEncrypted('token')
-      await deleteCategoryApi(token, targetId)
-
-      const currentPage = pageData.value?.current_page ?? 1
-      const itemCount = pageData.value?.data.length ?? 0
-      const nextPage = itemCount <= 1 && currentPage > 1 ? currentPage - 1 : currentPage
-      await fetchCategories(nextPage, pageData.value?.per_page ?? 5)
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : 'Gagal menghapus kategori.'
-      throw cause
+      await createCategoryApi(form)
+      await fetchCategories(currentPage.value)
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Gagal menambah kategori.'
+      throw err
     } finally {
-      submitting.value = false
+      saving.value = false
+    }
+  }
+
+  async function updateCategory(id: number, form: CategoryForm) {
+    saving.value = true
+    error.value = null
+
+    try {
+      await updateCategoryApi(id, form)
+      await fetchCategories(currentPage.value)
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Gagal mengubah kategori.'
+      throw err
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function deleteCategory(id: number) {
+    saving.value = true
+    error.value = null
+
+    try {
+      await deleteCategoryApi(id)
+      const nextPage = categories.value.length === 1 && currentPage.value > 1
+        ? currentPage.value - 1
+        : currentPage.value
+      await fetchCategories(nextPage)
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Gagal menghapus kategori.'
+    } finally {
+      saving.value = false
     }
   }
 
   return {
-    pageData,
     categories,
     allCategories,
+    currentPage,
+    lastPage,
+    perPage,
+    total,
     loading,
-    submitting,
+    saving,
     error,
-    formError,
-    fieldErrors,
-    rememberCategoryIds,
-    clearFormErrors,
     fetchCategories,
-    fetchCategoryOptions,
+    setPerPage,
+    fetchAllCategories,
     createCategory,
     updateCategory,
     deleteCategory,

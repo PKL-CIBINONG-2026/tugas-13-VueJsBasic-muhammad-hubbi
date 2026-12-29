@@ -3,108 +3,89 @@ import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import CategoryFormModal from '../components/CategoryFormModal.vue'
 import CategoryTable from '../components/CategoryTable.vue'
-import ConfirmDeleteModal from '../components/ConfirmDeleteModal.vue'
 import { useCategoryStore } from '../stores/category'
-import type { Category, CategoryPayload } from '../types/category'
+import type { Category, CategoryForm } from '../types/category'
 
 const categoryStore = useCategoryStore()
-const { categories, pageData, loading, submitting, error, formError, fieldErrors } =
+const { categories, currentPage, lastPage, perPage, total, loading, saving, error } =
   storeToRefs(categoryStore)
 
-const isFormOpen = ref(false)
-const editingCategory = ref<Category | null>(null)
-const deletingCategory = ref<Category | null>(null)
+const isModalOpen = ref(false)
+const selectedCategory = ref<Category | null>(null)
 
 onMounted(() => {
   categoryStore.fetchCategories()
 })
 
-function openCreateModal() {
-  categoryStore.clearFormErrors()
-  editingCategory.value = null
-  isFormOpen.value = true
+function openAddModal() {
+  categoryStore.error = null
+  selectedCategory.value = null
+  isModalOpen.value = true
 }
 
 function openEditModal(category: Category) {
-  categoryStore.clearFormErrors()
-  editingCategory.value = category
-  isFormOpen.value = true
+  categoryStore.error = null
+  selectedCategory.value = category
+  isModalOpen.value = true
 }
 
-function closeFormModal() {
-  isFormOpen.value = false
-  editingCategory.value = null
-}
-
-async function handleSubmit(payload: CategoryPayload) {
+async function handleSave(form: CategoryForm) {
   try {
-    if (editingCategory.value) {
-      await categoryStore.updateCategory(editingCategory.value.id, payload)
+    if (selectedCategory.value) {
+      await categoryStore.updateCategory(selectedCategory.value.id, form)
     } else {
-      await categoryStore.createCategory(payload)
+      await categoryStore.createCategory(form)
     }
-    closeFormModal()
+    isModalOpen.value = false
   } catch {
-    // Error ditangani di store agar tetap tampil di modal.
+    // Pesan error ditampilkan di modal lewat store.error
   }
 }
 
-async function confirmDelete() {
-  if (!deletingCategory.value) return
-  try {
-    await categoryStore.deleteCategory(deletingCategory.value)
-    deletingCategory.value = null
-  } catch {
-    deletingCategory.value = null
-  }
+async function handleDelete(category: Category) {
+  if (!window.confirm(`Hapus kategori "${category.name}"?`)) return
+  await categoryStore.deleteCategory(category.id)
 }
 </script>
 
 <template>
   <main class="min-w-0 flex-1 p-5 text-slate-900 sm:p-8 lg:p-10">
     <div class="mx-auto max-w-6xl">
-      <header class="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p class="mb-1 text-sm text-slate-500">Koleksi / Kategori</p>
-          <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">Kategori</h1>
-        </div>
+      <header class="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <h1 class="text-2xl font-bold sm:text-3xl">Kategori</h1>
         <button
           type="button"
-          class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
-          @click="openCreateModal"
+          class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          @click="openAddModal"
         >
           Tambah kategori
         </button>
       </header>
 
+      <p v-if="error && !isModalOpen" class="mb-4 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        {{ error }}
+      </p>
+
       <CategoryTable
         :categories="categories"
-        :page-data="pageData"
         :loading="loading"
-        :error="error"
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :per-page="perPage"
+        :total="total"
         @edit="openEditModal"
-        @delete="deletingCategory = $event"
-        @change-page="categoryStore.fetchCategories($event)"
-        @retry="categoryStore.fetchCategories(pageData?.current_page ?? 1)"
+        @delete="handleDelete"
+        @change-page="categoryStore.fetchCategories"
+        @change-per-page="categoryStore.setPerPage"
       />
 
       <CategoryFormModal
-        :open="isFormOpen"
-        :category="editingCategory"
-        :submitting="submitting"
-        :error="formError"
-        :field-errors="fieldErrors"
-        @close="closeFormModal"
-        @submit="handleSubmit"
-      />
-
-      <ConfirmDeleteModal
-        :open="Boolean(deletingCategory)"
-        title="Hapus kategori"
-        :message="`Apakah Anda yakin ingin menghapus kategori '${deletingCategory?.name ?? ''}'?`"
-        :loading="submitting"
-        @close="deletingCategory = null"
-        @confirm="confirmDelete"
+        :open="isModalOpen"
+        :category="selectedCategory"
+        :saving="saving"
+        :error="error"
+        @close="isModalOpen = false"
+        @submit="handleSave"
       />
     </div>
   </main>

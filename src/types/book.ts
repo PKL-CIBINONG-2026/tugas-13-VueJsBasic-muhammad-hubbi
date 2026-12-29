@@ -1,7 +1,4 @@
-import type { Category } from './category'
-import type { PaginatedData } from './pagination'
-
-export type { PaginatedData } from './pagination'
+import type { Category, PaginatedData } from './category'
 
 export type BookStatus = 'avilable' | 'out_of_stock' | 'archived'
 
@@ -20,8 +17,8 @@ export interface Book {
   category?: Category
 }
 
-export interface BookPayload {
-  category_id: number
+export interface BookForm {
+  category_id: number | ''
   title: string
   description: string
   isbn: string
